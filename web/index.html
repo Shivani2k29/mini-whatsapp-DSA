@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Mini WhatsApp</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", Arial, sans-serif; }
+    body { height: 100vh; height: 100dvh; display: flex; background: #d1d7db; }
+  button { cursor: pointer; border: none; border-radius: 6px; padding: 7px 12px;
+           background: #008069; color: #fff; font-size: 13px; }
+  button.grey { background: #667781; }
+
+  /* ---------- login card ---------- */
+  #login { margin: auto; background: #fff; padding: 28px; border-radius: 10px; width: 320px;
+           display: none; flex-direction: column; gap: 10px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+  #login h2 { color: #008069; }
+  #login input { padding: 10px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; }
+  #loginmsg { color: #c0392b; font-size: 13px; min-height: 16px; }
+  #loginbtns { display: flex; gap: 8px; }
+  #loginbtns button { flex: 1; padding: 10px; }
+
+  /* ---------- app ---------- */
+    #app { display: none; width: 100%; height: 100vh; height: 100dvh; }
+  #app.on { display: flex; }
+
+  #side { width: 340px; background: #fff; border-right: 1px solid #ddd;
+          display: flex; flex-direction: column; }
+  #sidehead { background: #f0f2f5; padding: 12px; display: flex;
+              justify-content: space-between; align-items: center; gap: 6px; }
+  #sidehead b { font-size: 17px; }
+  #who { font-size: 12px; color: #667781; }
+  #sidebtns { display: flex; gap: 4px; }
+  #csearch { margin: 8px 12px; padding: 9px 12px; border: none; border-radius: 8px;
+             background: #f0f2f5; font-size: 14px; width: calc(100% - 24px); }
+  #list { overflow-y: auto; flex: 1; }
+  .contact { padding: 14px; border-bottom: 1px solid #f0f2f5; cursor: pointer; }
+  .contact:hover, .contact.active { background: #f0f2f5; }
+  .contact .n { font-weight: 600; }
+  .contact .l { color: #667781; font-size: 13px; margin-top: 3px;
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  #main { flex: 1; display: flex; flex-direction: column; background: #efeae2; min-width: 0; }
+  #empty { margin: auto; color: #667781; font-size: 18px; padding: 20px; text-align: center; }
+  #chatpane { display: none; flex: 1; flex-direction: column; min-height: 0; }
+  #chathead { background: #f0f2f5; padding: 12px 16px; display: flex;
+              justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  #chatleft { display: flex; align-items: center; gap: 8px; }
+  #backbtn { display: none; }
+  #chatname { font-weight: 600; font-size: 17px; }
+  #tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  #searchbox { padding: 6px 10px; border: 1px solid #ccc; border-radius: 6px; width: 150px; }
+  #banner { text-align: center; color: #667781; font-size: 13px; padding: 4px; }
+  #msgs { flex: 1; overflow-y: auto; padding: 20px 8%; display: flex;
+          flex-direction: column; gap: 6px; }
+  .b { max-width: 65%; padding: 8px 12px; border-radius: 8px; font-size: 14px;
+       word-wrap: break-word; box-shadow: 0 1px 1px rgba(0,0,0,.1); }
+  .me { align-self: flex-end; background: #d9fdd3; }
+  .them { align-self: flex-start; background: #fff; }
+  #inputbar { background: #f0f2f5; padding: 10px; display: flex; gap: 8px; }
+  #text { flex: 1; padding: 10px 14px; border: none; border-radius: 8px; font-size: 14px; min-width: 0; }
+
+  /* ---------- phone screens: show list OR chat ---------- */
+  @media (max-width: 700px) {
+    #side { width: 100%; }
+    #main { display: none; }
+    body.chatopen #side { display: none; }
+    body.chatopen #main { display: flex; }
+    #backbtn { display: inline-block; }
+    #msgs { padding: 14px 4%; }
+    .b { max-width: 80%; }
+        #chathead { padding: 8px 10px; }
+    #tools button { padding: 6px 8px; font-size: 12px; }
+    #searchbox { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ Login screen ============ -->
+<div id="login">
+  <h2>Mini WhatsApp</h2>
+  <input id="uname" placeholder="Username (3-15 letters, digits, _)">
+  <input id="upass" type="password" placeholder="Password"
+         onkeydown="if(event.key==='Enter')doAuth('login')">
+  <div id="loginmsg"></div>
+  <div id="loginbtns">
+    <button onclick="doAuth('login')">Login</button>
+    <button class="grey" onclick="doAuth('register')">Register</button>
+  </div>
+</div>
+
+<!-- ============ Main app ============ -->
+<div id="app">
+  <div id="side">
+    <div id="sidehead">
+      <div>
+        <b>Mini WhatsApp</b>
+        <div id="who"></div>
+      </div>
+      <div id="sidebtns">
+        <button onclick="addContact()">+ New</button>
+        <button class="grey" onclick="sortContacts()">A-Z</button>
+        <button class="grey" onclick="showLogin()">Logout</button>
+      </div>
+    </div>
+    <input id="csearch" placeholder="Search contacts" oninput="loadContacts()">
+    <div id="list"></div>
+  </div>
+
+  <div id="main">
+    <div id="empty">Select a chat to start messaging.<br>Use "+ New" to add a friend by username.</div>
+
+    <div id="chatpane">
+      <div id="chathead">
+        <div id="chatleft">
+          <button id="backbtn" class="grey" onclick="showEmpty()">&larr;</button>
+          <span id="chatname"></span>
+        </div>
+        <div id="tools">
+          <input id="searchbox" placeholder="Search word + Enter" onkeydown="if(event.key==='Enter')search()">
+          <button class="grey" onclick="del()">Delete last</button>
+          <button class="grey" onclick="undo()">Undo</button>
+          <button style="background:#c0392b" onclick="delContact()">Delete contact</button>
+        </div>
+      </div>
+      <div id="banner"></div>
+      <div id="msgs"></div>
+      <div id="inputbar">
+        <input id="text" placeholder="Type a message" onkeydown="if(event.key==='Enter')send()">
+        <button onclick="send()">Send</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let token = localStorage.getItem('token') || '';
+let myName = '';
+let current = -1;
+let lastMsgs = '';
+
+function qs(o) { return new URLSearchParams(o).toString(); }
+
+// ---------- talking to the C++ server (every call carries my token "t") ----------
+async function get(path, extra) {
+  const p = Object.assign({ t: token }, extra || {});
+  const r = await fetch(path + '?' + qs(p));
+  if (r.status === 401) { showLogin(); return null; }
+  return r;
+}
+
+async function post(path, extra) {
+  const p = Object.assign({ t: token }, extra || {});
+  const r = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: qs(p)
+  });
+  if (r.status === 401) { showLogin(); return null; }
+  return r;
+}
+
+// ---------- login / register ----------
+function showLogin() {
+  token = '';
+  localStorage.removeItem('token');
+  current = -1;
+  lastMsgs = '';
+  document.body.classList.remove('chatopen');
+  document.getElementById('app').classList.remove('on');
+  document.getElementById('login').style.display = 'flex';
+  document.getElementById('upass').value = '';
+}
+
+async function doAuth(kind) {
+  const name = document.getElementById('uname').value.trim();
+  const pass = document.getElementById('upass').value;
+  const msg = document.getElementById('loginmsg');
+  msg.textContent = '';
+  const r = await fetch('/api/' + kind, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: qs({ name: name, pass: pass })
+  });
+  if (!r.ok) { msg.textContent = await r.text(); return; }
+  const d = await r.json();
+  token = d.token;
+  myName = d.name;
+  localStorage.setItem('token', token);
+  startApp();
+}
+
+function startApp() {
+  document.getElementById('login').style.display = 'none';
+  document.getElementById('app').classList.add('on');
+  document.getElementById('who').textContent = 'Logged in as ' + myName;
+  document.getElementById('csearch').value = '';
+  showEmpty();
+  loadContacts();
+}
+
+// ---------- contacts ----------
+async function loadContacts() {
+  if (!token) return;
+  const q = document.getElementById('csearch').value.trim();
+  const r = await get('/api/contacts', { q: q });
+  if (!r) return;
+  const list = await r.json();
+  const box = document.getElementById('list');
+  box.innerHTML = '';
+
+  if (list.length === 0) {
+    const nf = document.createElement('div');
+    nf.style.padding = '14px';
+    nf.style.color = '#667781';
+    nf.textContent = q === '' ? 'No contacts yet. Use "+ New" to add a friend.' : 'No contacts found';
+    if (q !== '') {
+      const b = document.createElement('button');
+      b.textContent = 'Add user "' + q + '" as contact';
+      b.style.display = 'block';
+      b.style.marginTop = '10px';
+      b.onclick = async () => {
+        const rr = await post('/api/addcontact', { name: q });
+        if (rr && !rr.ok) { alert(await rr.text()); return; }
+        document.getElementById('csearch').value = '';
+        loadContacts();
+      };
+      nf.appendChild(b);
+    }
+    box.appendChild(nf);
+  }
+
+  list.forEach(c => {
+    const d = document.createElement('div');
+    d.className = 'contact' + (c.id === current ? ' active' : '');
+    const n = document.createElement('div'); n.className = 'n'; n.textContent = c.name;
+    const l = document.createElement('div'); l.className = 'l'; l.textContent = c.last || 'No messages';
+    d.appendChild(n); d.appendChild(l);
+    d.onclick = () => openChat(c.id, c.name);
+    box.appendChild(d);
+  });
+}
+
+async function addContact() {
+  const name = prompt("Friend's username:");
+  if (!name || name.trim() === '') return;
+  const r = await post('/api/addcontact', { name: name.trim() });
+  if (r && !r.ok) { alert(await r.text()); return; }
+  loadContacts();
+}
+
+async function delContact() {
+  if (current < 0) return;
+  if (!confirm('Delete this contact and its messages from your list?')) return;
+  await post('/api/deletecontact', { id: current });
+  showEmpty();
+  loadContacts();
+}
+
+async function sortContacts() {
+  await post('/api/sort');
+  showEmpty();
+  loadContacts();
+}
+
+// ---------- chat screen ----------
+function showEmpty() {
+  current = -1;
+  lastMsgs = '';
+  document.body.classList.remove('chatopen');
+  document.getElementById('empty').style.display = 'block';
+  document.getElementById('chatpane').style.display = 'none';
+  loadContacts();
+}
+
+function openChat(id, name) {
+  current = id;
+  lastMsgs = '';
+  document.body.classList.add('chatopen');
+  document.getElementById('empty').style.display = 'none';
+  document.getElementById('chatpane').style.display = 'flex';
+  document.getElementById('chatname').textContent = name;
+  document.getElementById('searchbox').value = '';
+  loadMessages();
+  loadContacts();
+}
+
+function render(list, banner) {
+  document.getElementById('banner').textContent = banner || '';
+  const box = document.getElementById('msgs');
+  box.innerHTML = '';
+  list.forEach(m => {
+    const d = document.createElement('div');
+    d.className = 'b ' + (m.sender === 'Me' ? 'me' : 'them');
+    d.textContent = m.text;
+    box.appendChild(d);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+
+async function loadMessages() {
+  if (current < 0 || !token) return;
+  const r = await get('/api/messages', { id: current });
+  if (!r || !r.ok) return;
+  const text = await r.text();
+  if (text === lastMsgs) return;          // nothing new, do not redraw
+  lastMsgs = text;
+  render(JSON.parse(text), '');
+}
+
+async function refresh() { await loadMessages(); await loadContacts(); }
+
+async function send() {
+  const t = document.getElementById('text');
+  if (current < 0 || t.value.trim() === '') return;
+  const r = await post('/api/send', { id: current, text: t.value });
+  if (r && !r.ok) { alert(await r.text()); return; }
+  t.value = '';
+  refresh();
+}
+
+async function del()  { if (current >= 0) { await post('/api/delete', { id: current }); refresh(); } }
+async function undo() { if (current >= 0) { await post('/api/undo',   { id: current }); refresh(); } }
+
+async function search() {
+  const w = document.getElementById('searchbox').value.trim();
+  if (w === '') { lastMsgs = ''; loadMessages(); return; }
+  const r = await get('/api/search', { id: current, word: w });
+  if (!r) return;
+  const list = await r.json();
+  render(list, 'Search results for "' + w + '": ' + list.length + ' found');
+  lastMsgs = '';
+}
+
+// ---------- new messages from friends: ask the server every 2 seconds ----------
+setInterval(() => {
+  if (!token) return;
+  if (current >= 0 && document.getElementById('searchbox').value.trim() === '') loadMessages();
+  loadContacts();
+}, 2000);
+
+// ---------- start ----------
+(async function init() {
+  if (!token) { showLogin(); return; }
+  const r = await get('/api/me');
+  if (!r) return;
+  const d = await r.json();
+  myName = d.name;
+  startApp();
+})();
+</script>
+</body>
+</html>
